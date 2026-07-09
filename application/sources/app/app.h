@@ -140,7 +140,7 @@ enum {
 #define AC_DISPLAY_SHOW_MODBUS_PULL_INTERVAL						(1500)
 #define AC_DISPLAY_SHOW_MODBUS_PULL_SLEEP_INTERVAL					(30000)
 #define AC_DISPLAY_MINIMUM_SCREEN_RENDER_INTERVAL_MS				(50) /* 50ms => Max 20 FPS */
-#define AC_DISPLAY_IDLE_INTERVAL									(15000)
+#define AC_DISPLAY_IDLE_INTERVAL									(60000)
 #define AC_DISPLAY_WELCOME_TEXT_ANIM_TICK_INTERVAL					(120)
 
 /* define signal */
@@ -154,6 +154,29 @@ enum {
 	AC_DISPLAY_SHOW_IDLE_UPDATE,
 	AC_DISPLAY_SHOW_FW_UPDATE,
 	AC_DISPLAY_SHOW_FW_UPDATE_ERR,
+};
+
+/*****************************************************************************/
+/*  GAME task define
+ */
+/*****************************************************************************/
+/* define timer */
+#define AC_GAME_ROUND_TIMEOUT_MS				(3000)
+#define AC_GAME_DISPLAY_UPDATE_MS				(100)
+#define AC_GAME_INIT_HP							(100)
+#define AC_GAME_SPECIAL_COOLDOWN_ROUNDS			(2)
+
+/* define signal */
+enum {
+	AC_GAME_INIT = AK_USER_DEFINE_SIG,
+	AC_GAME_BUTTON_MODE_PRESSED,
+	AC_GAME_BUTTON_UP_PRESSED,
+	AC_GAME_BUTTON_DOWN_PRESSED,
+	AC_GAME_ROUND_TICK,
+	AC_GAME_ROUND_TIMEOUT,
+	AC_GAME_DISPLAY_UPDATE,
+	AC_GAME_RF24_MSG_RECEIVED,
+	AC_GAME_OPPONENT_ACTION_TIMEOUT,
 };
 
 /*****************************************************************************/

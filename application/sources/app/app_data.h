@@ -27,6 +27,13 @@
 
 #define IF_TYPE_RF24_ME						IF_TYPE_RF24_AC
 
+/* For the game: opponent is on the other device */
+#if (IF_TYPE_RF24_ME == IF_TYPE_RF24_AC)
+#define IF_TYPE_RF24_OPPONENT				IF_TYPE_RF24_GW
+#else
+#define IF_TYPE_RF24_OPPONENT				IF_TYPE_RF24_AC
+#endif
+
 /** APP interface, communication via socket interface
  *
  */

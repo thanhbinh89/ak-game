@@ -49,6 +49,11 @@ void scr_startup_handle(ak_msg_t *msg) {
 		SCREEN_TRAN(scr_idle_handle, &scr_idle);
 	} break;
 
+	case AC_DISPLAY_BUTON_MODE_PRESSED: {
+		APP_DBG_SIG("AC_DISPLAY_BUTON_MODE_PRESSED\n");
+		SCREEN_TRAN(scr_game_handle, &scr_game);
+	} break;
+
 	default:
 		break;
 	}
