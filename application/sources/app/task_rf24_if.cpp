@@ -29,8 +29,9 @@ void task_rf24_if(ak_msg_t* msg) {
 	case AC_RF24_IF_INIT_NETWORK: {
 		APP_DBG_SIG("AC_RF24_IF_INIT_NETWORK\n");
 
-		/* init network address */
-		nrf_set_static_nwk_addr(IF_TYPE_RF24_ME);
+		/* init network address (role is picked at runtime on the game's setting screen;
+		 * this re-runs once the player confirms ME/OPPONENT to (re)configure addressing) */
+		nrf_set_static_nwk_addr(app_role_get_me());
 
 		/* init network state machine */
 		FSM(&nrf_nwk_fsm, nrf_nwk_fsm_init);

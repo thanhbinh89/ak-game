@@ -38,6 +38,7 @@
 #include "task_list_if.h"
 #include "task_if.h"
 #include "task_life.h"
+#include "task_game.h"
 
 #include "led.h"
 #include "eeprom.h"
@@ -82,7 +83,10 @@ int32_t shell_boot(uint8_t* argv);
 int32_t shell_fwu(uint8_t* argv);
 int32_t shell_psv(uint8_t* argv);
 int32_t shell_buzzer(uint8_t* argv);
+int32_t shell_game(uint8_t* argv);
+#if defined (TASK_MBMASTER_EN)
 int32_t shell_modbus(uint8_t* argv);
+#endif
 
 /*****************************************************************************/
 /*  command table
@@ -108,7 +112,10 @@ const cmd_line_t lgn_cmd_table[] = {
 	{(const int8_t*)"fwu",		shell_fwu,			(const int8_t*)"app burn firmware"},
 	{(const int8_t*)"psv",		shell_psv,			(const int8_t*)"psv"},
 	{(const int8_t*)"beep",		shell_buzzer,		(const int8_t*)"buzzer play tones"},
+	{(const int8_t*)"game",		shell_game,			(const int8_t*)"simulate game buttons / dump game state (debug)"},
+#if defined (TASK_MBMASTER_EN)
 	{(const int8_t*)"modbus",	shell_modbus,		(const int8_t*)"modbus master"},
+#endif
 
 	/*************************************************************************/
 	/* debug command */
@@ -339,17 +346,28 @@ int32_t shell_fatal(uint8_t* argv) {
 
 	case 'R': {
 		uint8_t len = str_parser((char*)argv);
-		if (len == 3) {
-			extern uint32_t _start_ram;
-			extern uint32_t _estack;
+		extern uint32_t _start_ram;
+		extern uint32_t _estack;
 
-			uint8_t val;
-			uint32_t len_of_ram = (uint32_t)&_estack - (uint32_t)&_start_ram;
+		uint8_t val;
+		uint32_t len_of_ram = (uint32_t)&_estack - (uint32_t)&_start_ram;
 
+		/* "fatal R <columns>"                       : full RAM-at-fatal-time snapshot (existing) */
+		/* "fatal R <columns> <ram_addr> <length>"    : just a slice of that same saved snapshot,
+		 * e.g. to inspect a specific pool/struct without dumping all 16KB over UART (debug) */
+		if (len == 3 || len == 5) {
 			uint32_t colum = (uint32_t)strtol(str_parser_get_attr(2), NULL, 0);
 
+			uint32_t start_offset = 0;
+			uint32_t dump_len = len_of_ram;
+			if (len == 5) {
+				uint32_t addr = (uint32_t)strtol(str_parser_get_attr(3), NULL, 0);
+				start_offset = addr - (uint32_t)&_start_ram;
+				dump_len = (uint32_t)strtol(str_parser_get_attr(4), NULL, 0);
+			}
+
 			LOGIN_PRINT("\n");
-			for (uint32_t i = 0; i < len_of_ram; i++) {
+			for (uint32_t i = start_offset; i < (start_offset + dump_len) && i < len_of_ram; i++) {
 				if (!(i % colum)) {
 					/* reset watchdog */
 					sys_ctrl_independent_watchdog_reset();
@@ -941,6 +959,55 @@ int32_t shell_buzzer(uint8_t* argv) {
 	return 0;
 }
 
+/* Debug-only: simulate the 3 game buttons and dump game_state_t over UART,
+ * so the PvP handshake/reconnect flow can be exercised and inspected without
+ * physically pressing buttons on two boards. See ak://guide/debug-uart-shell. */
+int32_t shell_game(uint8_t* argv) {
+	switch (*(argv + 5)) {
+	case 'u': {
+		task_post_pure_msg(AC_TASK_GAME_ID, AC_GAME_BUTTON_UP_PRESSED);
+		task_post_pure_msg(AC_TASK_DISPLAY_ID, AC_DISPLAY_BUTON_UP_PRESSED);
+		LOGIN_PRINT("game: UP pressed\n");
+	}
+		break;
+
+	case 'd': {
+		task_post_pure_msg(AC_TASK_GAME_ID, AC_GAME_BUTTON_DOWN_PRESSED);
+		task_post_pure_msg(AC_TASK_DISPLAY_ID, AC_DISPLAY_BUTON_DOWN_PRESSED);
+		LOGIN_PRINT("game: DOWN pressed\n");
+	}
+		break;
+
+	case 'm': {
+		task_post_pure_msg(AC_TASK_GAME_ID, AC_GAME_BUTTON_MODE_PRESSED);
+		task_post_pure_msg(AC_TASK_DISPLAY_ID, AC_DISPLAY_BUTON_MODE_PRESSED);
+		LOGIN_PRINT("game: MODE pressed\n");
+	}
+		break;
+
+	case 's': {
+		const game_state_t* st = game_get_state();
+		LOGIN_PRINT("active:%d phase:%d role(sel/my/opp):%d/%d/%d hp(you/opp):%d/%d rnd:%d result:%d\n",
+			st->active, st->phase, st->selected_role, st->my_role, st->opponent_role,
+			st->player_hp, st->opponent_hp, st->current_round, st->game_result);
+		LOGIN_PRINT("peer_seen:%d acked_by_peer:%d hello_backoff_ms:%d link_lost_ticks:%d\n",
+			st->peer_seen, st->acked_by_peer, st->hello_backoff_ms, st->link_lost_ticks);
+	}
+		break;
+
+	default:
+		LOGIN_PRINT("\n[HELP]\n");
+		LOGIN_PRINT("1. \"game u\"                           : simulate Up button\n");
+		LOGIN_PRINT("2. \"game d\"                           : simulate Down button\n");
+		LOGIN_PRINT("3. \"game m\"                           : simulate Mode button\n");
+		LOGIN_PRINT("4. \"game s\"                           : dump game_state_t\n");
+		break;
+	}
+
+	return 0;
+}
+
+#if defined (TASK_MBMASTER_EN)
 int32_t shell_modbus(uint8_t* argv) {
 	switch (*(argv + 7)) {
 	case 'r':
@@ -969,3 +1036,4 @@ int32_t shell_modbus(uint8_t* argv) {
 
 	return 0;
 }
+#endif

@@ -19,7 +19,7 @@ FLASH_BASE_ADDR_VAL = 0x08000000
 NAME_MODULE = ak-base-kit-stm32l151-application
 PROJECT = $(NAME_MODULE)
 
-GCC_PATH			= $(HOME)/tools/gcc-arm-none-eabi-10.3-2021.07
+GCC_PATH			= $(HOME)/tools/gcc-arm-none-eabi-10.3-2021.10-x86_64-linux/gcc-arm-none-eabi-10.3-2021.10
 PROGRAMER_PATH		= $(HOME)/STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin
 OPENOCD_CFG_PATH	= /usr/local/share/openocd/scripts/board/stm32ldiscovery.cfg
 
@@ -49,7 +49,7 @@ OPTIMIZE_OPTION = -g -Os
 RTOS_DEV_OPTION = -URTOS_DEV_EN
 
 # Release build option, that is used in fatal function, restart system when fatal, and debug levels.
-RELEASE_OPTION = -URELEASE
+RELEASE_OPTION = -DRELEASE
 
 # Enable PIN (using led life) interrupt analyzer function [entry IRQ -> led life ON] and [exit IRQ -> led life OFF].
 IRQ_DEBUG_OPTION = -UAK_IO_IRQ_ANALYZER
@@ -63,7 +63,7 @@ IF_NETWORK_NRF24_OPTION = -DIF_NETWORK_NRF24_EN
 
 # Task compile option.
 TASK_ZIGBEE_OPTION = -UTASK_ZIGBEE_EN
-TASK_MBMASTER_OPTION = -DTASK_MBMASTER_EN
+TASK_MBMASTER_OPTION = -UTASK_MBMASTER_EN
 
 # Include sources file
 include sources/ak/Makefile.mk

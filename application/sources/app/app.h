@@ -165,18 +165,29 @@ enum {
 #define AC_GAME_DISPLAY_UPDATE_MS				(100)
 #define AC_GAME_INIT_HP							(100)
 #define AC_GAME_SPECIAL_COOLDOWN_ROUNDS			(2)
+/* Handshake ping while (re)connecting backs off exponentially instead of a
+ * fixed fast period: the nRF24 network PDU pool is only 3 slots
+ * (networks/rf_protocols/rf24/nwk/nrf_config.h - NOT app-owned, do not
+ * lower this rate below what the pool can drain without asking first),
+ * so pinging into the void at a constant fast rate while waiting alone for
+ * a peer that hasn't shown up yet exhausts it (FATAL NWK_PDU 0x01). */
+#define AC_GAME_HELLO_TICK_MIN_MS				(800)
+#define AC_GAME_HELLO_TICK_MAX_MS				(4000)
+#define AC_GAME_LIVENESS_CHECK_MS				(2500)	/* keepalive/liveness check period while playing */
+#define AC_GAME_LINK_LOST_TICKS					(4)		/* missed liveness checks before link is declared lost */
 
 /* define signal */
 enum {
-	AC_GAME_INIT = AK_USER_DEFINE_SIG,
+	AC_GAME_INIT = AK_USER_DEFINE_SIG,	/* enter the game screen -> role select */
+	AC_GAME_EXIT,							/* leaving the game screen */
 	AC_GAME_BUTTON_MODE_PRESSED,
 	AC_GAME_BUTTON_UP_PRESSED,
 	AC_GAME_BUTTON_DOWN_PRESSED,
-	AC_GAME_ROUND_TICK,
 	AC_GAME_ROUND_TIMEOUT,
 	AC_GAME_DISPLAY_UPDATE,
 	AC_GAME_RF24_MSG_RECEIVED,
-	AC_GAME_OPPONENT_ACTION_TIMEOUT,
+	AC_GAME_HELLO_TICK,
+	AC_GAME_LIVENESS_CHECK,
 };
 
 /*****************************************************************************/

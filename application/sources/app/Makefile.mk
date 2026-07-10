@@ -11,7 +11,9 @@ SOURCES_CPP += sources/app/app.cpp
 SOURCES_CPP += sources/app/app_data.cpp
 SOURCES_CPP += sources/app/app_non_clear_ram.cpp
 SOURCES_CPP += sources/app/app_bsp.cpp
+ifeq ($(TASK_MBMASTER_OPTION),-DTASK_MBMASTER_EN)
 SOURCES_CPP += sources/app/app_modbus_pull.cpp
+endif
 SOURCES_CPP += sources/app/shell.cpp
 
 SOURCES_CPP += sources/app/task_shell.cpp

@@ -366,7 +366,11 @@ void app_init_state_machine() {
 void app_task_init() {
 	SCREEN_CTOR(&scr_mng_app, scr_startup_handle, &scr_startup);
 
-	task_post_pure_msg(AC_TASK_RF24_IF_ID, AC_RF24_IF_INIT_NETWORK);
+	/* RF24 network init is deferred to the game's role-select screen
+	 * (task_game.cpp: game_confirm_role()). The nRF24 PHY driver does a raw
+	 * hardware re-init (SPI1 reconfig + radio power-cycle) that is only safe
+	 * to run once; posting it here AND again on role confirmation caused a
+	 * FATAL from re-initializing the radio hardware while already live. */
 	task_post_pure_msg(AC_TASK_UART_IF_ID, AC_UART_IF_INIT);
 }
 
