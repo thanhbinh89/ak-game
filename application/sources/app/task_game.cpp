@@ -92,9 +92,36 @@ static uint8_t game_get_damage(game_action_t action) {
 }
 
 /**
+ * @brief Reset handshake bookkeeping (not the radio, not the phase - callers
+ * set game_state.phase themselves right before/after this).
+ */
+static void game_reset_handshake_bookkeeping() {
+	game_state.peer_seen = 0;
+	game_state.acked_by_peer = 0;
+	game_state.link_lost_ticks = 0;
+	game_state.anim_tick = 0;
+	game_state.hello_backoff_ms = AC_GAME_HELLO_TICK_MIN_MS;
+
+	timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_ROUND_TIMEOUT);
+	timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_LIVENESS_CHECK);
+}
+
+/**
+ * @brief Arm the handshake ping timer and send the first HELLO right now.
+ * Pure software + one real RF send - only call this once the radio is
+ * actually known to be up (see game_confirm_role()'s settle delay below).
+ */
+static void game_send_first_hello() {
+	timer_set(AC_TASK_GAME_ID, AC_GAME_HELLO_TICK, AC_GAME_HELLO_TICK_MIN_MS, TIMER_ONE_SHOT);
+	game_send_control_msg(GAME_MSG_HELLO, GAME_ACTION_IDLE);
+	task_post_pure_msg(AC_TASK_DISPLAY_ID, AC_DISPLAY_RENDER_SCREEN);
+}
+
+/**
  * @brief (Re)start the handshake ping loop with the opponent. Pure software:
  * does not touch the radio hardware, so it is safe to call repeatedly (game
- * over rematch, re-entering the game screen with a role already picked).
+ * over rematch, re-entering the game screen with a role already picked,
+ * mid-match reconnect) - the radio is already known to be up by then.
  *
  * The ping is a one-shot timer that re-arms itself with a growing delay
  * (see AC_GAME_HELLO_TICK below) instead of a fixed fast TIMER_PERIODIC.
@@ -108,42 +135,38 @@ static uint8_t game_get_damage(game_action_t action) {
  */
 static void game_begin_handshake() {
 	game_state.phase = GAME_PHASE_CONNECTING;
-	game_state.peer_seen = 0;
-	game_state.acked_by_peer = 0;
-	game_state.link_lost_ticks = 0;
-	game_state.anim_tick = 0;
-	game_state.hello_backoff_ms = AC_GAME_HELLO_TICK_MIN_MS;
-
-	timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_ROUND_TIMEOUT);
-	timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_LIVENESS_CHECK);
-	timer_set(AC_TASK_GAME_ID, AC_GAME_HELLO_TICK, AC_GAME_HELLO_TICK_MIN_MS, TIMER_ONE_SHOT);
-
-	game_send_control_msg(GAME_MSG_HELLO, GAME_ACTION_IDLE);
-	task_post_pure_msg(AC_TASK_DISPLAY_ID, AC_DISPLAY_RENDER_SCREEN);
+	game_reset_handshake_bookkeeping();
+	game_send_first_hello();
 }
 
 /**
- * @brief Confirm the local RF24 role and bring the radio up.
+ * @brief Confirm the local RF24 role and bring the radio up. Only ever runs
+ * once per boot (see AC_GAME_INIT's app_role_is_selected() guard) - the
+ * nRF24 PHY driver does a hardware bring-up (GPIO/SPI1 config + radio
+ * power-up) that this driver is not designed to have re-run while the
+ * system is already live.
  *
- * AC_RF24_IF_INIT_NETWORK cascades into the nRF24 PHY driver's hardware
- * init: GPIO/SPI1 peripheral configuration plus a radio power-up sequence
- * with a blocking delay (application/sources/networks/.../nrf_phy.cpp,
- * AC_RF24_PHY_INIT). Re-running that while the system is already live
- * (timers/interrupts active) is not something this driver is designed for,
- * so it must only ever run once per boot. It used to be posted once
- * automatically at boot (app_task_init()) AND a second time here on every
- * role confirmation; now it only runs lazily, the first time a role is
- * confirmed - see the removed boot-time call in app.cpp and the
- * app_role_is_selected() guard in AC_GAME_INIT below.
+ * The first HELLO is delayed by AC_GAME_NETWORK_SETTLE_MS instead of being
+ * sent immediately: AC_RF24_IF_INIT_NETWORK only *queues* the PHY/MAC/NWK
+ * bring-up chain, which includes a blocking ~100ms hardware delay a few
+ * message-hops downstream (nrf_phy.cpp, AC_RF24_PHY_INIT). Sending right
+ * away raced ahead of that - confirmed via a captured FATAL + memory-at-
+ * fatal-time dump showing the send's MAC state stuck forever with its retry
+ * counters still at 0 (no completion IRQ ever arrived, not even once),
+ * which exhausted the tiny 3-slot PDU pool after just 3 such stuck sends.
  */
 static void game_confirm_role(uint8_t role) {
 	app_role_set_me(role);
 	game_state.my_role = role;
 	game_state.opponent_role = app_role_get_opponent();
 
-	task_post_pure_msg(AC_TASK_RF24_IF_ID, AC_RF24_IF_INIT_NETWORK);
+	game_state.phase = GAME_PHASE_CONNECTING;
+	game_reset_handshake_bookkeeping();
 
-	game_begin_handshake();
+	task_post_pure_msg(AC_TASK_RF24_IF_ID, AC_RF24_IF_INIT_NETWORK);
+	timer_set(AC_TASK_GAME_ID, AC_GAME_NETWORK_SETTLE, AC_GAME_NETWORK_SETTLE_MS, TIMER_ONE_SHOT);
+
+	task_post_pure_msg(AC_TASK_DISPLAY_ID, AC_DISPLAY_RENDER_SCREEN);
 }
 
 /**
@@ -343,6 +366,7 @@ void task_game(ak_msg_t* msg) {
 		APP_DBG_SIG("AC_GAME_EXIT\n");
 		game_state.active = 0;
 		timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_ROUND_TIMEOUT);
+		timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_NETWORK_SETTLE);
 		timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_HELLO_TICK);
 		timer_remove_attr(AC_TASK_GAME_ID, AC_GAME_LIVENESS_CHECK);
 	}
@@ -494,6 +518,16 @@ void task_game(ak_msg_t* msg) {
 		}
 
 		game_calc_round_result();
+	}
+		break;
+
+	case AC_GAME_NETWORK_SETTLE: {
+		/* Radio bring-up requested in game_confirm_role() has now had time to
+		 * finish; safe to actually put the first bytes on air. */
+		if (!game_state.active || game_state.phase != GAME_PHASE_CONNECTING) {
+			break;
+		}
+		game_send_first_hello();
 	}
 		break;
 

@@ -367,10 +367,14 @@ void app_task_init() {
 	SCREEN_CTOR(&scr_mng_app, scr_startup_handle, &scr_startup);
 
 	/* RF24 network init is deferred to the game's role-select screen
-	 * (task_game.cpp: game_confirm_role()). The nRF24 PHY driver does a raw
-	 * hardware re-init (SPI1 reconfig + radio power-cycle) that is only safe
-	 * to run once; posting it here AND again on role confirmation caused a
-	 * FATAL from re-initializing the radio hardware while already live. */
+	 * (task_game.cpp: game_confirm_role()), not run here at boot, for two
+	 * reasons: (1) the role isn't known yet at boot, so the radio would come
+	 * up addressed as a placeholder and (2) it must only ever run once per
+	 * boot - see game_confirm_role()'s comment for why running it twice
+	 * FATALs. game_confirm_role() also adds a settle delay before the first
+	 * real send, since sending too soon after requesting this init (i.e.
+	 * before its blocking hardware bring-up finishes) is what actually left
+	 * the radio stuck, not the "twice" part by itself. */
 	task_post_pure_msg(AC_TASK_UART_IF_ID, AC_UART_IF_INIT);
 }
 

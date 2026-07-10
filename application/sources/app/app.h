@@ -175,6 +175,15 @@ enum {
 #define AC_GAME_HELLO_TICK_MAX_MS				(4000)
 #define AC_GAME_LIVENESS_CHECK_MS				(2500)	/* keepalive/liveness check period while playing */
 #define AC_GAME_LINK_LOST_TICKS					(4)		/* missed liveness checks before link is declared lost */
+/* Gap between requesting AC_RF24_IF_INIT_NETWORK and sending the first real
+ * RF message. Confirmed via a captured on-device FATAL + memory-at-fatal-time
+ * dump: sending immediately after requesting init races the async PHY bring
+ * up chain (nrf_phy.cpp AC_RF24_PHY_INIT has a blocking ~100ms hardware
+ * power-up sequence buried a few message-hops downstream) - the send's MAC
+ * state got stuck forever with its retry counters at 0 (no completion IRQ
+ * ever arrived, not even once), exhausting the tiny 3-slot nRF24 PDU pool
+ * after just 3 such stuck sends. This margin is well above that ~100ms. */
+#define AC_GAME_NETWORK_SETTLE_MS				(300)
 
 /* define signal */
 enum {
@@ -188,6 +197,7 @@ enum {
 	AC_GAME_RF24_MSG_RECEIVED,
 	AC_GAME_HELLO_TICK,
 	AC_GAME_LIVENESS_CHECK,
+	AC_GAME_NETWORK_SETTLE,
 };
 
 /*****************************************************************************/
